@@ -1,0 +1,30 @@
+{
+  "name": "@kazini/link",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kazini Link: the companion app that lets a Kazini agent work on this computer within the folders and permissions you grant.",
+  "bin": {
+    "kazini-link": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "bundle": "node scripts/build-sea.mjs"
+  },
+  "dependencies": {
+    "@kazini/link-core": "workspace:*",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

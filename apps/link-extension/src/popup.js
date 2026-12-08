@@ -1,0 +1,1 @@
+chrome.storage.session.get("connected").then(({ connected }) => { document.getElementById("s").textContent = connected ? "Connected to the Kazini Link app." : "The Kazini Link app is not running."; });

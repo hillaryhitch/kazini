@@ -1,0 +1,75 @@
+# Hard network limit for the Kazini runtime pod, which runs BOTH harnesses (OpenCode and Handsfree/Freehand) as child
+# processes (docs/NETWORK-POLICY.md). Kubernetes NetworkPolicy equivalent of infra/network/docker-compose.egress.yml.
+#
+#   kubectl apply -n kazini -f infra/k8s/runtime-networkpolicy.yaml
+#
+# Needs a CNI that enforces NetworkPolicy (Calico, Cilium, EKS with the VPC CNI network-policy agent). On a CNI that does not,
+# this object is accepted and does nothing: run scripts/verify-egress.sh to prove it works in YOUR cluster.
+#
+# What it allows from the runtime pod, and nothing else:
+#   1. DNS to the cluster resolver
+#   2. api, connectors, redis, litellm (by pod label) on their service ports
+#   3. the egress proxy, which holds the host allow-list (infra/network/allowed-hosts.txt)
+# There is no rule for 0.0.0.0/0: the pod cannot reach the internet, the cloud metadata address (169.254.169.254), other
+# namespaces or other pods. Ingress: only the api and the monitoring namespace may call the runtime's health port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kazini-runtime-egress
+  labels: { app.kubernetes.io/part-of: kazini }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: kazini-runtime }
+  policyTypes: [Egress, Ingress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-api } }
+      ports: [{ protocol: TCP, port: 4000 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-connectors } }
+      ports: [{ protocol: TCP, port: 4200 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-redis } }
+      ports: [{ protocol: TCP, port: 6379 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-litellm } }
+      ports: [{ protocol: TCP, port: 4000 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-egress-proxy } }
+      ports: [{ protocol: TCP, port: 3128 }]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-api } }
+      ports: [{ protocol: TCP, port: 4100 }]
+---
+# The egress proxy is the only pod that may leave the cluster for the allow-listed hosts. It is a normal squid deployment using
+# infra/network/squid.conf and allowed-hosts.txt (mount them from a ConfigMap); ports 80 and 443 out, 3128 in from the runtime only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kazini-egress-proxy
+  labels: { app.kubernetes.io/part-of: kazini }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: kazini-egress-proxy }
+  policyTypes: [Egress, Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: kazini-runtime } }
+      ports: [{ protocol: TCP, port: 3128 }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/16, 192.168.0.0/16, 169.254.0.0/16]   # no private ranges, no metadata service: public hosts only (squid applies the host list)
+      ports: [{ protocol: TCP, port: 80 }, { protocol: TCP, port: 443 }]

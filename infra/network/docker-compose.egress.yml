@@ -1,0 +1,46 @@
+# Hard egress limit for the runtime and BOTH harnesses it runs, OpenCode and Handsfree (ARCHITECTURE 33, docs/NETWORK-POLICY.md).
+#
+#   docker compose -f docker-compose.yml -f infra/network/docker-compose.egress.yml up -d
+#
+# The runtime (which runs the OpenCode and Freehand CLIs as child processes in its own container) is attached ONLY to the `internal` network, which has no route out.
+# It can reach api, connectors, redis and litellm by name. Anything else on the internet goes through the
+# `egress-proxy` sidecar, which allows only the hosts in infra/network/allowed-hosts.txt. LiteLLM is attached to
+# both networks, so it alone carries model traffic to the provider.
+# Needs Docker Compose 2.24+ (the !override tag).
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+services:
+  postgres: { networks: !override [internal] }
+  redis: { networks: !override [internal] }
+  migrate: { networks: !override [internal] }
+  seed: { networks: !override [internal] }
+  api: { networks: !override [internal, default] }       # publishes :4000 for the web app and users
+  web: { networks: !override [default] }
+  connectors: { networks: !override [internal, edge] }   # calls customers' systems; guarded by its own SSRF rules
+  litellm: { networks: !override [internal, edge] }      # the only path to the model provider
+  egress-proxy:
+    image: ubuntu/squid:5.2-22.04_beta
+    volumes:
+      - ./infra/network/squid.conf:/etc/squid/squid.conf:ro
+      - ./infra/network/allowed-hosts.txt:/etc/squid/allowed-hosts.txt:ro
+    networks: [internal, edge]
+    restart: unless-stopped
+  runtime:
+    networks: !override [internal]
+    environment:
+      OPENCODE_UPSTREAM_PROXY: http://egress-proxy:3128
+      # Mirror infra/network/allowed-hosts.txt here so the in-process allow-list agrees with the edge proxy.
+      OPENCODE_ALLOWED_HOSTS: ${OPENCODE_ALLOWED_HOSTS:-docs.python.org,pypi.org,registry.npmjs.org}
+      HANDSFREE_UPSTREAM_PROXY: http://egress-proxy:3128
+      HANDSFREE_ALLOWED_HOSTS: ${HANDSFREE_ALLOWED_HOSTS:-docs.python.org,pypi.org,registry.npmjs.org}
+    read_only: true
+    tmpfs:
+      - /tmp/kazini-opencode:size=512m,mode=1777   # OpenCode per-run workspaces; gone on restart
+      - /tmp/kazini-handsfree:size=512m,mode=1777  # Handsfree per-run workspaces and FREEHAND_HOME (sessions, call trace); gone on restart
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512

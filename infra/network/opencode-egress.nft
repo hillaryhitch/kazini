@@ -1,0 +1,31 @@
+#!/usr/sbin/nft -f
+# Host-level egress policy for the runtime container(s), for Docker hosts or VMs without the compose override.
+# Edit the three sets, then:  sudo nft -f infra/network/opencode-egress.nft
+# Check without applying:     nft -c -f infra/network/opencode-egress.nft
+#
+# It filters packets FORWARDED from the runtime container's address (Docker bridge). Everything the runtime does
+# (including the OpenCode and Freehand child processes) is subject to it; new connections to anything not listed are dropped and logged.
+# For Kubernetes use a NetworkPolicy with the same three rules instead (README.md).
+
+define RUNTIME_ADDR  = 172.20.0.10                   # runtime container (pin it: ipv4_address in compose)
+define INTERNAL_NET  = 172.20.0.0/24                 # api, connectors, redis, litellm live here
+define DNS_RESOLVER  = 172.20.0.2
+
+table inet kazini_runtime_egress {
+  # LiteLLM may be external (a managed gateway): list its addresses here. Re-resolve on change (cron/systemd timer).
+  set litellm_addrs { type ipv4_addr; flags interval; elements = { 10.0.5.20 } }
+  # Resolved addresses of infra/network/allowed-hosts.txt (refresh periodically; CDNs change addresses).
+  set allowed_addrs { type ipv4_addr; flags interval; elements = { 151.101.0.0/16 } }
+
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    ip saddr != $RUNTIME_ADDR return
+    ct state established,related accept
+    ip daddr $INTERNAL_NET accept                                  # api, connectors, redis, litellm (internal)
+    ip daddr $DNS_RESOLVER udp dport 53 accept
+    ip daddr @litellm_addrs tcp dport { 443, 4000 } accept         # external LiteLLM, if any
+    ip daddr @allowed_addrs tcp dport { 80, 443 } accept           # allow-listed hosts
+    limit rate 5/minute log prefix "kazini-runtime-egress-drop: " counter drop
+    counter drop
+  }
+}

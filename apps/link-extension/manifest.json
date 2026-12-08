@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Kazini Link browser access",
+  "version": "0.1.0",
+  "description": "Lets your Kazini agent use this browser (tabs, page text, form filling, downloads) through the Kazini Link app on this computer, only when you have turned it on.",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging", "tabs", "scripting", "downloads", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": [],
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "action": { "default_title": "Kazini Link", "default_popup": "src/popup.html" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

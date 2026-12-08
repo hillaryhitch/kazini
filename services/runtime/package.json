@@ -1,0 +1,29 @@
+{
+  "name": "@kazini/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/worker.js",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/worker.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --no-node-snapshot dist/worker.js",
+    "test": "tsc -p tsconfig.build.json && vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@kazini/shared": "workspace:*",
+    "bullmq": "^5.34.0",
+    "dotenv": "^16.4.5",
+    "isolated-vm": "^6.0.0",
+    "ioredis": "^5.4.1",
+    "pino": "^9.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

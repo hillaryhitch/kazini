@@ -1,0 +1,5 @@
+# Hosts the OpenCode and Handsfree sandboxes may fetch through the egress proxy. One per line; a leading dot matches subdomains.
+# Keep in step with OPENCODE_ALLOWED_HOSTS and HANDSFREE_ALLOWED_HOSTS. LiteLLM needs no entry here: it is reached on the internal network.
+docs.python.org
+pypi.org
+registry.npmjs.org

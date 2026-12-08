@@ -1,0 +1,71 @@
+# Kazini — full stack for local/staging. Production: run the same images on ECS/EKS behind a load balancer,
+# with Postgres (RDS + pgvector), Redis (ElastiCache), KEY_PROVIDER=kms (AWS KMS) and private networking
+# for runtime/connectors.
+#
+#   cp .env.example .env      # fill in the secrets (see README)
+#   docker compose up -d --build
+#   docker compose run --rm seed   # optional demo data
+name: kazini
+x-env: &env
+  env_file: .env
+  environment:
+    NODE_ENV: development
+    DATABASE_URL: postgres://kazini:${POSTGRES_PASSWORD:-kazini}@postgres:5432/kazini
+    KZ_APP_DB_PASSWORD: ${KZ_APP_DB_PASSWORD:-kazini_app}
+    REDIS_URL: redis://redis:6379
+    API_URL: http://api:4000
+    CONNECTORS_URL: http://connectors:4200
+    LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm:4000}
+x-api-image: &api-image
+  build: { context: ., dockerfile: infra/docker/node-service.Dockerfile, args: { SERVICE: api } }
+  image: kazini-api
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_USER: kazini, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-kazini}", POSTGRES_DB: kazini }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kazini"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_API_KEY}
+    volumes: ["./infra/litellm/config.yaml:/app/config.yaml:ro"]
+    ports: ["4400:4000"]
+  migrate:
+    <<: [*env, *api-image]
+    command: ["node", "dist/db/migrate.js"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+  seed:
+    <<: [*env, *api-image]
+    command: ["node", "dist/db/seed.js"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    profiles: ["seed"]
+    restart: "no"
+  api:
+    <<: [*env, *api-image]
+    command: ["node", "dist/server.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+    ports: ["4000:4000"]
+  connectors:
+    <<: *env
+    build: { context: ., dockerfile: infra/docker/node-service.Dockerfile, args: { SERVICE: connectors } }
+    command: ["node", "dist/index.js"]
+  runtime:
+    <<: *env
+    build: { context: ., dockerfile: infra/docker/node-service.Dockerfile, args: { SERVICE: runtime } }
+    command: ["node", "--no-node-snapshot", "dist/worker.js"]
+    depends_on: [api, redis, connectors]
+  web:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile, args: { API_URL: http://api:4000 } }
+    environment: { API_URL: http://api:4000, NEXT_PUBLIC_KZ_MOCK: "0" }
+    depends_on: [api]
+    ports: ["3000:3000"]
+volumes: { pgdata: {} }

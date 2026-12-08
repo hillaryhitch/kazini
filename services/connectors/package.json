@@ -1,0 +1,52 @@
+{
+  "name": "@kazini/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
+    "@kazini/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@mozilla/readability": "^0.6.0",
+    "@smithy/protocol-http": "^5.6.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "csv-parse": "^7.0.3",
+    "fast-xml-parser": "^5.12.1",
+    "fastify": "^5.12.8",
+    "imapflow": "^2.12.2",
+    "jsonata": "^2.3.0",
+    "linkedom": "^0.18.15",
+    "mailparser": "^3.15.1",
+    "mysql2": "^3.24.6",
+    "nodemailer": "^10.6.1",
+    "oracledb": "^26.0.0",
+    "pdf-parse": "^2.4.5",
+    "pg": "^8.23.1",
+    "tedious": "^20.4.3",
+    "undici": "^7.30.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
+    "@types/oracledb": "^26.0.1",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

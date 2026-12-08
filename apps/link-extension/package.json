@@ -1,0 +1,16 @@
+{
+  "name": "@kazini/link-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome/Edge MV3 extension: browser access for Kazini Link via native messaging.",
+  "scripts": {
+    "test": "vitest run",
+    "pack": "node scripts/pack.mjs",
+    "typecheck": "node --check src/handlers.js && node --check src/background.js"
+  },
+  "devDependencies": {
+    "jsdom": "25.0.1",
+    "vitest": "^4.1.12"
+  }
+}
